@@ -1921,16 +1921,39 @@ impl<W: Write> Writer<W> {
             Expression::Relational { fun, argument } => {
                 use crate::RelationalFunction as Rf;
 
-                let fun_name = match fun {
-                    Rf::All => "all",
-                    Rf::Any => "any",
-                    _ => return Err(Error::UnsupportedRelationalFunction(fun)),
-                };
-                write!(self.out, "{fun_name}(")?;
-
-                self.write_expr(module, argument, func_ctx)?;
-
-                write!(self.out, ")")?
+                if matches!(fun, Rf::IsNan | Rf::IsInf) {
+                    let uint_type = match *func_ctx.info[argument].ty.inner_with(&module.types) {
+                        TypeInner::Scalar(crate::Scalar {
+                            kind: crate::ScalarKind::Float,
+                            width: 4,
+                        }) => "u32".to_string(),
+                        TypeInner::Vector {
+                            size,
+                            scalar:
+                                crate::Scalar {
+                                    kind: crate::ScalarKind::Float,
+                                    width: 4,
+                                },
+                        } => format!("vec{}<u32>", common::vector_size_str(size)),
+                        _ => return Err(Error::UnsupportedRelationalFunction(fun)),
+                    };
+                    let comparison = if fun == Rf::IsNan { ">" } else { "==" };
+                    write!(self.out, "((bitcast<{uint_type}>(")?;
+                    self.write_expr(module, argument, func_ctx)?;
+                    write!(
+                        self.out,
+                        ") & {uint_type}(0x7fffffffu)) {comparison} {uint_type}(0x7f800000u))"
+                    )?;
+                } else {
+                    let fun_name = match fun {
+                        Rf::All => "all",
+                        Rf::Any => "any",
+                        _ => return Err(Error::UnsupportedRelationalFunction(fun)),
+                    };
+                    write!(self.out, "{fun_name}(")?;
+                    self.write_expr(module, argument, func_ctx)?;
+                    write!(self.out, ")")?
+                }
             }
             // Not supported yet
             Expression::RayQueryGetIntersection { .. }

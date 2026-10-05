@@ -42,6 +42,12 @@ Bottom level categories:
 
 ## Unreleased
 
+### Bug Fixes
+
+#### naga
+
+- Support 32-bit scalar and vector NaN and infinity checks when writing WGSL from GLSL or SPIR-V.
+
 ## v30.0.1 (2026-08-21)
 
 ### Bug Fixes
